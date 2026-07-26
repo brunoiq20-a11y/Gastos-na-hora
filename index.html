@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monitor de Gastos de Carro</title>
+
+<style>
+*{
+    box-sizing:border-box;
+    margin:0;
+    padding:0;
+    font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;
+}
+
+body{
+    background:#121212;
+    color:#fff;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    min-height:100vh;
+    padding:20px;
+}
+
+.container{
+    width:100%;
+    max-width:420px;
+    background:#1e1e1e;
+    border-radius:20px;
+    padding:25px;
+    box-shadow:0 10px 25px rgba(0,0,0,.5);
+}
+
+h1{
+    text-align:center;
+    margin-bottom:20px;
+    color:#ccc;
+    font-size:1.3rem;
+}
+
+.card{
+    background:#2a2a2a;
+    padding:15px;
+    border-radius:12px;
+    margin-bottom:15px;
+}
+
+.display-gasto{
+    text-align:center;
+    font-size:3rem;
+    font-weight:bold;
+    color:#00e676;
+    margin-bottom:10px;
+}
+
+.info{
+    font-size:1rem;
+    line-height:1.8;
+}
+
+label{
+    display:block;
+    margin-bottom:5px;
+}
+
+input{
+    width:100%;
+    padding:10px;
+    border:none;
+    border-radius:8px;
+    background:#333;
+    color:#fff;
+    margin-bottom:10px;
+}
+
+.status{
+    text-align:center;
+    color:#ffb300;
+    font-weight:bold;
+    margin:15px 0;
+}
+
+.btn{
+    width:100%;
+    padding:15px;
+    border:none;
+    border-radius:10px;
+    font-size:1.1rem;
+    font-weight:bold;
+    cursor:pointer;
+    background:#00c853;
+    color:#fff;
+}
+
+.btn.ativo{
+    background:#d50000;
+}
+
+.resumo{
+    margin-top:15px;
+    font-size:.95rem;
+    line-height:1.8;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🚗 Monitor de Gastos</h1>
+
+<div class="card">
+<label>Preço Combustível (R$/L)</label>
+<input type="number" id="preco" value="5.80" step="0.01">
+
+<label>Consumo (km/L)</label>
+<input type="number" id="consumo" value="10" step="0.1">
+</div>
+
+<div class="display-gasto" id="gasto">
+R$ 0,00
+</div>
+
+<div class="card info">
+<div id="distancia">Distância: 0 m</div>
+<div id="velocidade">Velocidade: 0 km/h</div>
+<div id="tempo">Tempo: 00:00:00</div>
+</div>
+
+<div class="status" id="status">
+Status: Pronto para iniciar
+</div>
+
+<button class="btn" id="btnAcao" onclick="alternarMonitoramento()">
+INICIAR MONITORAMENTO
+</button>
+
+<div class="resumo">
+<div id="custoKm">Custo por km: R$ 0,58</div>
+</div>
+
+</div>
+
+<script>
+
+let monitorando=false;
+let idGps=null;
+let ultimaLat=null;
+let ultimaLon=null;
+
+let distanciaTotal=0;
+let gastoTotal=0;
+
+let inicioViagem=null;
+let timerInterval=null;
+
+const lblGasto=document.getElementById("gasto");
+const lblDistancia=document.getElementById("distancia");
+const lblVelocidade=document.getElementById("velocidade");
+const lblTempo=document.getElementById("tempo");
+const lblStatus=document.getElementById("status");
+const lblCustoKm=document.getElementById("custoKm");
+
+const btn=document.getElementById("btnAcao");
+
+function custoPorMetro(){
+
+    const preco=
+        parseFloat(document.getElementById("preco").value)||0;
+
+    const consumo=
+        parseFloat(document.getElementById("consumo").value)||1;
+
+    const custoKm=preco/consumo;
+
+    lblCustoKm.innerText=
+        "Custo por km: R$ "+
+        custoKm.toFixed(2).replace(".",",");
+
+    return custoKm/1000;
+}
+
+document.getElementById("preco")
+.addEventListener("input",custoPorMetro);
+
+document.getElementById("consumo")
+.addEventListener("input",custoPorMetro);
+
+custoPorMetro();
+
+function alternarMonitoramento(){
+
+    if(!monitorando){
+        iniciarGps();
+    }else{
+        pararGps();
+    }
+
+}
+
+function iniciarGps(){
+
+    if(!navigator.geolocation){
+        alert("GPS não suportado.");
+        return;
+    }
+
+    monitorando=true;
+
+    btn.innerText="PARAR MONITORAMENTO";
+    btn.classList.add("ativo");
+
+    lblStatus.innerText=
+    "Status: Procurando GPS...";
+
+    inicioViagem=Date.now();
+
+    timerInterval=setInterval(atualizarTempo,1000);
+
+    idGps=navigator.geolocation.watchPosition(
+        processarPosicao,
+        erroGps,
+        {
+            enableHighAccuracy:true,
+            maximumAge:0,
+            timeout:5000
+        }
+    );
+}
+
+function pararGps(){
+
+    monitorando=false;
+
+    btn.innerText="INICIAR MONITORAMENTO";
+    btn.classList.remove("ativo");
+
+    lblStatus.innerText=
+    "Status: Viagem encerrada";
+
+    navigator.geolocation.clearWatch(idGps);
+
+    clearInterval(timerInterval);
+
+    ultimaLat=null;
+    ultimaLon=null;
+}
+
+function atualizarTempo(){
+
+    let segundos=
+    Math.floor((Date.now()-inicioViagem)/1000);
+
+    let h=Math.floor(segundos/3600);
+    let m=Math.floor((segundos%3600)/60);
+    let s=segundos%60;
+
+    lblTempo.innerText=
+    `Tempo: ${
+    String(h).padStart(2,"0")
+    }:${String(m).padStart(2,"0")
+    }:${String(s).padStart(2,"0")}`;
+}
+
+function processarPosicao(position){
+
+    lblStatus.innerText=
+    "Status: Monitorando";
+
+    const lat=
+    position.coords.latitude;
+
+    const lon=
+    position.coords.longitude;
+
+    let vel=
+    position.coords.speed
+    ? position.coords.speed*3.6
+    : 0;
+
+    if(vel<2) vel=0;
+
+    lblVelocidade.innerText=
+    `Velocidade: ${vel.toFixed(0)} km/h`;
+
+    if(
+        ultimaLat!==null &&
+        ultimaLon!==null
+    ){
+
+        const metros=
+        calcularHaversine(
+            ultimaLat,
+            ultimaLon,
+            lat,
+            lon
+        );
+
+        if(metros>2 && vel>0){
+
+            distanciaTotal+=metros;
+
+            gastoTotal+=
+            metros*custoPorMetro();
+
+            lblGasto.innerText=
+            "R$ "+
+            gastoTotal
+            .toFixed(2)
+            .replace(".",",");
+
+            lblDistancia.innerText=
+            "Distância: "+
+            distanciaTotal.toFixed(0)+
+            " m";
+        }
+    }
+
+    ultimaLat=lat;
+    ultimaLon=lon;
+}
+
+function erroGps(error){
+
+    lblStatus.innerText=
+    "Status: GPS indisponível";
+
+    console.log(error);
+}
+
+function calcularHaversine(
+lat1,
+lon1,
+lat2,
+lon2
+){
+
+const R=6371000;
+
+const dLat=
+(lat2-lat1)*Math.PI/180;
+
+const dLon=
+(lon2-lon1)*Math.PI/180;
+
+const a=
+Math.sin(dLat/2)**2+
+Math.cos(lat1*Math.PI/180)*
+Math.cos(lat2*Math.PI/180)*
+Math.sin(dLon/2)**2;
+
+const c=
+2*Math.atan2(
+Math.sqrt(a),
+Math.sqrt(1-a)
+);
+
+return R*c;
+
+}
+
+</script>
+
+</body>
+</html>
